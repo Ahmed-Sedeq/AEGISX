@@ -14,4 +14,4 @@ typedef struct
 void sensors_init(void);
 void sensors_read(sensor_data_t *data);
 
-#endif /* AEGIS_SENSORS_H */
+#endif

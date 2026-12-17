@@ -7,4 +7,4 @@ void adc_init(void);
 uint16_t adc_read(uint8_t channel);
 uint16_t adc_read_average(uint8_t channel, uint8_t sample_count);
 
-#endif /* AEGIS_ADC_H */
+#endif
