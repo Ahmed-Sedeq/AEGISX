@@ -1,48 +1,34 @@
 #include "project_config.h"
 #include "adc.h"
-#include <avr/io.h>
 
 void adc_init(void)
 {
-    DDRA &= (uint8_t)~((1U << PA0) | (1U << PA1));
-    PORTA &= (uint8_t)~((1U << PA0) | (1U << PA1));
+    /* Reference = AVCC (5V), right-adjusted */
+    ADMUX = (1 << REFS0);
 
-    /* AVCC reference, right-adjusted result, ADC clock = 125 kHz. */
-    ADMUX = (1U << REFS0);
-    ADCSRA = (1U << ADEN) | (1U << ADPS2) | (1U << ADPS1) | (1U << ADPS0);
+    /* Enable ADC, prescaler = 128 -> 16 MHz / 128 = 125 kHz */
+    ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0);
 }
 
 uint16_t adc_read(uint8_t channel)
 {
-    uint8_t low;
-    uint8_t high;
-
-    ADMUX = (ADMUX & 0xF0U) | (channel & 0x0FU);
-    ADCSRA |= (1U << ADSC);
-    while ((ADCSRA & (1U << ADSC)) != 0U)
-    {
-        /* Wait for conversion completion. */
+    ADMUX = (ADMUX & 0xF0U) | (channel & 0x07U);
+    ADCSRA |= (1 << ADSC);
+    while (ADCSRA & (1 << ADSC)) {
+        /* wait for conversion */
     }
-
-    low = ADCL;
-    high = ADCH;
-    return (uint16_t)(((uint16_t)high << 8) | low);
+    return ADC;
 }
 
-uint16_t adc_read_average(uint8_t channel, uint8_t sample_count)
+uint16_t adc_read_avg(uint8_t channel, uint8_t samples)
 {
-    uint32_t total = 0UL;
-    uint8_t index;
-
-    if (sample_count == 0U)
-    {
-        return 0U;
+    uint32_t sum = 0;
+    if (samples == 0U) {
+        samples = 1U;
     }
 
-    for (index = 0U; index < sample_count; index++)
-    {
-        total += adc_read(channel);
+    for (uint8_t i = 0; i < samples; i++) {
+        sum += adc_read(channel);
     }
-
-    return (uint16_t)(total / sample_count);
+    return (uint16_t)(sum / samples);
 }

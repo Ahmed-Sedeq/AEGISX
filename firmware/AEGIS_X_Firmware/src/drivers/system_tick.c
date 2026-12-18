@@ -1,63 +1,32 @@
 #include "project_config.h"
 #include "system_tick.h"
-#include <avr/io.h>
 #include <avr/interrupt.h>
-#include <util/atomic.h>
 
-static volatile uint32_t milliseconds = 0UL;
-static volatile uint8_t hundred_ms_pending = 0U;
-static volatile uint8_t millisecond_divider = 0U;
+static volatile uint32_t g_tick_ms = 0;
 
 void system_tick_init(void)
 {
-    TCCR1A = 0U;
-    TCCR1B = 0U;
-    TCNT1 = 0U;
-    OCR1A = TIMER1_OCR1A_1MS;
-    TIFR = (1U << OCF1A);
-    TIMSK |= (1U << OCIE1A);
-    TCCR1B = (1U << WGM12) | (1U << CS11) | (1U << CS10);
+    /* Timer1 CTC mode, prescaler = 64 -> 16 MHz / 64 / 250 = 1000 Hz (1 ms) */
+    TCCR1A = 0;
+    TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);
+    OCR1A  = 249U;
+    TCNT1  = 0;
+    TIMSK |= (1 << OCIE1A);
+}
+
+uint32_t system_tick_ms(void)
+{
+    uint32_t now;
+    uint8_t sreg = SREG;
+
+    cli();
+    now = g_tick_ms;
+    SREG = sreg;
+
+    return now;
 }
 
 ISR(TIMER1_COMPA_vect)
 {
-    milliseconds++;
-    millisecond_divider++;
-    if (millisecond_divider >= SYSTEM_TICK_100MS_DIVISOR)
-    {
-        millisecond_divider = 0U;
-        if (hundred_ms_pending < 255U)
-        {
-            hundred_ms_pending++;
-        }
-    }
-}
-
-uint8_t system_tick_take_100ms(void)
-{
-    uint8_t available = 0U;
-    ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-    {
-        if (hundred_ms_pending > 0U)
-        {
-            hundred_ms_pending--;
-            available = 1U;
-        }
-    }
-    return available;
-}
-
-uint32_t system_tick_get_ms(void)
-{
-    uint32_t value;
-    ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-    {
-        value = milliseconds;
-    }
-    return value;
-}
-
-uint32_t system_tick_get_ms_from_isr(void)
-{
-    return milliseconds;
+    g_tick_ms++;
 }

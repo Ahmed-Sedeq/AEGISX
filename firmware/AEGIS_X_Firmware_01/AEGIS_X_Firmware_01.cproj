@@ -98,6 +98,7 @@
   <avrgcc.compiler.directories.IncludePaths>
     <ListValues>
       <Value>%24(PackRepoDir)\atmel\ATmega_DFP\1.7.374\include\</Value>
+      <Value>%24(ProjectDir)\include</Value>
     </ListValues>
   </avrgcc.compiler.directories.IncludePaths>
   <avrgcc.compiler.optimization.level>Optimize debugging experience (-Og)</avrgcc.compiler.optimization.level>
@@ -120,7 +121,86 @@
     </ToolchainSettings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="main.c">
+    <Folder Include="build\" />
+    <Folder Include="build\node01\" />
+    <Folder Include="build\node02\" />
+    <Folder Include="config\" />
+    <Folder Include="Debug\" />
+    <Folder Include="include\" />
+    <Folder Include="src\" />
+    <Folder Include="src\app\" />
+    <Folder Include="src\drivers\" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="build\node01\README.txt">
+      <SubType>compile</SubType>
+    </None>
+    <None Include="build\node02\README.txt">
+      <SubType>compile</SubType>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="include\adc.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\adxl345.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\encoder.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\modbus.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\motor.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\project_config.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\rs485.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\sensors.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\system_tick.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\telemetry.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="include\twi.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\app\main.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\drivers\adc.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\drivers\adxl345.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\drivers\encoder.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\drivers\modbus.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\drivers\motor.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\drivers\rs485.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\drivers\sensors.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\drivers\system_tick.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\drivers\twi.c">
       <SubType>compile</SubType>
     </Compile>
   </ItemGroup>

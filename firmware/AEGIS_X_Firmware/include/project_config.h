@@ -1,72 +1,84 @@
-#ifndef AEGIS_PROJECT_CONFIG_H
-#define AEGIS_PROJECT_CONFIG_H
+#ifndef PROJECT_CONFIG_H
+#define PROJECT_CONFIG_H
 
-/* AEGIS X frozen hardware mapping for ATmega32A, 16 MHz. */
+#ifndef F_CPU
 #define F_CPU 16000000UL
-
-#ifndef NODE_ID
-#define NODE_ID 2U
 #endif
 
-#if (NODE_ID != 1U) && (NODE_ID != 2U)
-#error "NODE_ID must be 1 (ETA32) or 2 (standalone ATmega32A)"
+#include <avr/io.h>
+#include <stdint.h>
+
+/* 1 = Node 01 (ETA32 board), 2 = Node 02 (Standalone ATmega32A-PU) */
+#define NODE_ID                 1
+
+#if (NODE_ID != 1) && (NODE_ID != 2)
+#error "NODE_ID must be 1 or 2"
 #endif
 
-#if NODE_ID == 1U
-#define MODBUS_SLAVE_ID                 0x01U
-#define RS485_DE_PORT                  D
-#define RS485_DE_BIT                   PD3
-#define ENCODER_CHANNEL_B_BIT          PD5
+/* 0 = Normal Modbus RTU slave mode, 1 = Standalone motor demo loop */
+#define APP_DEMO_MODE           0
+
+/* ---------------- Motor Driver (L298) ---------------- */
+#define MOTOR_DDR               DDRB
+#define MOTOR_PORT              PORTB
+#define MOTOR_IN1_PIN           PB0
+#define MOTOR_IN2_PIN           PB1
+#define MOTOR_EN_PIN            PB3     /* OC0 */
+
+/* ---------------- Encoder ---------------- */
+#define ENC_A_DDR               DDRD
+#define ENC_A_PORT              PORTD
+#define ENC_A_PIN               PD2     /* INT0 */
+
+#define ENC_B_DDR               DDRD
+#define ENC_B_PORT              PORTD
+#define ENC_B_PINR              PIND
+#if (NODE_ID == 1)
+#define ENC_B_PIN               PD5     /* Keeps PD3 free for ETA32 MAX487 */
 #else
-#define MODBUS_SLAVE_ID                 0x02U
-#define RS485_DE_PORT                  B
-#define RS485_DE_BIT                   PB2
-#define ENCODER_CHANNEL_B_BIT          PD3
+#define ENC_B_PIN               PD3
 #endif
 
-/* Fixed pins shared by both nodes. */
-#define MOTOR_IN1_BIT                   PB0
-#define MOTOR_IN2_BIT                   PB1
-#define MOTOR_PWM_BIT                   PB3       /* OC0 */
-#define ENCODER_CHANNEL_A_BIT           PD2       /* INT0 */
-#define LM35_ADC_CHANNEL                 0U        /* PA0 / ADC0 */
-#define ACS712_ADC_CHANNEL               1U        /* PA1 / ADC1 */
-#define ADXL345_I2C_ADDRESS              0x53U
-#define STATUS_LED_BIT                   PD7
-#define STOP_STATUS_RESERVED_BIT         PD4       /* Not connected in this schematic. */
+#define ENCODER_PPR             360UL   /* Adjust to measured output-shaft PPR */
+#define ENCODER_SAMPLE_MS       250UL
 
-/* ADC and sensor calibration. Measure AVCC; nominal design value is 5.00 V. */
-#define ADC_REFERENCE_MV                 5000UL
-#define ADC_AVERAGE_SAMPLES              8U
-#define ACS712_SENSITIVITY_MV_PER_A      185UL     /* ACS712-05B nominal sensitivity */
-#define ACS712_ZERO_CALIBRATION_SAMPLES  32U
-#define ACS712_NOISE_DEADBAND_COUNTS     2U
+/* ---------------- Analog Sensors ---------------- */
+#define ADC_CH_LM35             0U      /* PA0 / ADC0 */
+#define ADC_CH_ACS712           1U      /* PA1 / ADC1 */
+#define ADC_VREF_MV             5000UL
+#define ACS712_ZERO_MV          2500UL
+#define ACS712_SENS_MV_PER_A    185UL   /* 5A module */
 
-/* Set to measured Channel-A rising edges per gearbox OUTPUT revolution.
- * Keep zero until the exact encoder/gearbox value is verified. */
-#define ENCODER_PULSES_PER_OUTPUT_REV    0UL
-#define ENCODER_DIRECTION_INVERT         0U
-#define ENCODER_ENABLE_INTERNAL_PULLUPS  0U
+/* ---------------- I2C / ADXL345 ---------------- */
+#define ADXL345_I2C_ADDR        0x53U
+#define I2C_TIMEOUT_LIMIT       20000U
 
-/* Timer1 CTC tick: 1 ms at 16 MHz / 64, OCR1A = 249. */
-#define TIMER1_OCR1A_1MS                 249U
-#define SYSTEM_TICK_100MS_DIVISOR        100U
+/* ---------------- RS-485 & Modbus RTU ---------------- */
+#define MODBUS_SLAVE_ID         ((uint8_t)NODE_ID)
+#define MODBUS_BAUD             9600UL
+#define MODBUS_FRAME_GAP_MS     5UL
 
-/* Modbus RTU serial configuration: 9600 baud, 8 data bits, no parity, 1 stop. */
-#define UART_UBRR_9600                   103U
-#define MODBUS_RX_BUFFER_SIZE            64U
-#define MODBUS_FRAME_GAP_MS              5U
-#define MODBUS_INTERCHAR_TIMEOUT_MS      2U
-
-/* Provisional software limits. Validate with actual motor and sensor readings. */
-#define OVERTEMP_LIMIT_TENTHS_C          700U     /* 70.0 C */
-#define OVERCURRENT_LIMIT_MA             1200UL   /* 1.2 A provisional */
-#define OVERCURRENT_CONFIRMATION_SAMPLES 3U       /* 3 x 100 ms */
-#define HIGH_VIBRATION_LIMIT_RAW         0U       /* 0 disables until calibrated */
-
-/* Safe default: no automatic motor start. Enable only for supervised demo tests. */
-#ifndef MOTOR_DEMO_MODE
-#define MOTOR_DEMO_MODE                  0U
+#if (NODE_ID == 1)
+#define RS485_DIR_DDR           DDRD
+#define RS485_DIR_PORT          PORTD
+#define RS485_DIR_PIN           PD3     /* ETA32 onboard MAX487 DE/RE */
+#else
+#define RS485_DIR_DDR           DDRB
+#define RS485_DIR_PORT          PORTB
+#define RS485_DIR_PIN           PB2     /* Node 2 external MAX485 DE/RE */
 #endif
 
-#endif /* AEGIS_PROJECT_CONFIG_H */
+/* ---------------- Status LED & Cutoff Sense ---------------- */
+#define STATUS_LED_DDR          DDRD
+#define STATUS_LED_PORT         PORTD
+#define STATUS_LED_PIN          PD7
+
+/* ---------------- Local Safety Thresholds ---------------- */
+#define SAFETY_TEMP_MAX_X10     600U    /* 60.0 C */
+#define SAFETY_CURRENT_MAX_MA   3000U   /* 3.0 A  */
+#define SAFETY_VIB_MAX          400U    /* Relative ADXL345 delta */
+
+/* ---------------- Task Intervals ---------------- */
+#define SENSOR_UPDATE_MS        100UL
+
+#endif /* PROJECT_CONFIG_H */

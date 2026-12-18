@@ -1,130 +1,97 @@
 #include "project_config.h"
 #include "rs485.h"
 #include "system_tick.h"
-#include <avr/io.h>
 #include <avr/interrupt.h>
-#include <util/atomic.h>
 
-static volatile uint8_t rx_buffer[MODBUS_RX_BUFFER_SIZE];
-static volatile uint8_t rx_length = 0U;
-static volatile uint8_t rx_overflow = 0U;
-static volatile uint32_t rx_last_byte_ms = 0UL;
+static volatile uint8_t  g_rx_buf[RS485_BUF_SIZE];
+static volatile uint8_t  g_rx_len     = 0U;
+static volatile uint32_t g_last_rx_ms = 0UL;
 
-static void rs485_set_receive_mode(void)
+static inline void rs485_set_tx(void)
 {
-#if NODE_ID == 1U
-    PORTD &= (uint8_t)~(1U << RS485_DE_BIT);
-#else
-    PORTB &= (uint8_t)~(1U << RS485_DE_BIT);
-#endif
+    RS485_DIR_PORT |= (1 << RS485_DIR_PIN);
 }
 
-static void rs485_set_transmit_mode(void)
+static inline void rs485_set_rx(void)
 {
-#if NODE_ID == 1U
-    PORTD |= (1U << RS485_DE_BIT);
-#else
-    PORTB |= (1U << RS485_DE_BIT);
-#endif
+    RS485_DIR_PORT &= ~(1 << RS485_DIR_PIN);
 }
 
 void rs485_init(void)
 {
-    /* Hardware USART pins: PD0/RXD input, PD1/TXD output. */
-    DDRD &= (uint8_t)~(1U << PD0);
-    DDRD |= (1U << PD1);
-#if NODE_ID == 1U
-    DDRD |= (1U << RS485_DE_BIT);
-#else
-    DDRB |= (1U << RS485_DE_BIT);
-#endif
-    rs485_set_receive_mode();
+    RS485_DIR_DDR |= (1 << RS485_DIR_PIN);
+    rs485_set_rx();
 
-    /* 9600 baud at 16 MHz, 8 data bits, no parity, one stop bit. */
-    UBRRH = 0U;
-    UBRRL = UART_UBRR_9600;
-    UCSRA = 0U;
-    UCSRC = (1U << URSEL) | (1U << UCSZ1) | (1U << UCSZ0);
-    UCSRB = (1U << RXEN) | (1U << TXEN) | (1U << RXCIE);
+    uint16_t ubrr = (uint16_t)((F_CPU / (16UL * MODBUS_BAUD)) - 1UL);
+    UBRRH = (uint8_t)(ubrr >> 8);
+    UBRRL = (uint8_t)(ubrr & 0xFFU);
+
+    /* Enable RX, TX, and RX Complete Interrupt */
+    UCSRB = (1 << RXEN) | (1 << TXEN) | (1 << RXCIE);
+    /* 8N1 (URSEL required on ATmega32A when writing UCSRC) */
+    UCSRC = (1 << URSEL) | (1 << UCSZ1) | (1 << UCSZ0);
+}
+
+void rs485_send(const uint8_t *data, uint8_t len)
+{
+    if (len == 0U) {
+        return;
+    }
+
+    rs485_set_tx();
+    UCSRA |= (1 << TXC);    /* Clear transmit-complete flag */
+
+    for (uint8_t i = 0U; i < len; i++) {
+        while (!(UCSRA & (1 << UDRE))) {
+            /* wait for empty transmit buffer */
+        }
+        UDR = data[i];
+    }
+
+    while (!(UCSRA & (1 << TXC))) {
+        /* wait until final stop bit leaves shift register */
+    }
+    UCSRA |= (1 << TXC);
+
+    rs485_set_rx();
+}
+
+uint8_t rs485_poll_frame(uint8_t *out_buf, uint8_t max_len)
+{
+    if (g_rx_len == 0U) {
+        return 0U;
+    }
+
+    uint32_t now = system_tick_ms();
+    uint32_t last;
+    uint8_t sreg = SREG;
+    cli();
+    last = g_last_rx_ms;
+    SREG = sreg;
+
+    if ((now - last) < MODBUS_FRAME_GAP_MS) {
+        return 0U;
+    }
+
+    cli();
+    uint8_t count = g_rx_len;
+    if (count > max_len) {
+        count = max_len;
+    }
+    for (uint8_t i = 0U; i < count; i++) {
+        out_buf[i] = g_rx_buf[i];
+    }
+    g_rx_len = 0U;
+    SREG = sreg;
+
+    return count;
 }
 
 ISR(USART_RXC_vect)
 {
-    uint8_t data = UDR;
-    uint32_t now = system_tick_get_ms_from_isr();
-
-    if (rx_overflow && ((uint32_t)(now - rx_last_byte_ms) > MODBUS_INTERCHAR_TIMEOUT_MS))
-    {
-        rx_overflow = 0U;
-        rx_length = 0U;
+    uint8_t byte = UDR;
+    if (g_rx_len < RS485_BUF_SIZE) {
+        g_rx_buf[g_rx_len++] = byte;
     }
-
-    if ((rx_length > 0U) &&
-        ((uint32_t)(now - rx_last_byte_ms) > MODBUS_INTERCHAR_TIMEOUT_MS))
-    {
-        rx_length = 0U;
-    }
-
-    if (!rx_overflow)
-    {
-        if (rx_length < MODBUS_RX_BUFFER_SIZE)
-        {
-            rx_buffer[rx_length] = data;
-            rx_length++;
-        }
-        else
-        {
-            rx_length = 0U;
-            rx_overflow = 1U;
-        }
-    }
-    rx_last_byte_ms = now;
-}
-
-uint8_t rs485_receive_frame(uint8_t *destination, uint8_t capacity)
-{
-    uint8_t copied = 0U;
-    uint32_t now;
-
-    if ((destination == 0) || (capacity == 0U)) return 0U;
-    now = system_tick_get_ms();
-
-    ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-    {
-        if ((rx_length > 0U) && !rx_overflow &&
-            ((uint32_t)(now - rx_last_byte_ms) >= MODBUS_FRAME_GAP_MS))
-        {
-            copied = (rx_length < capacity) ? rx_length : capacity;
-            for (uint8_t index = 0U; index < copied; index++)
-            {
-                destination[index] = rx_buffer[index];
-            }
-            rx_length = 0U;
-        }
-        else if (rx_overflow &&
-                 ((uint32_t)(now - rx_last_byte_ms) >= MODBUS_FRAME_GAP_MS))
-        {
-            rx_overflow = 0U;
-            rx_length = 0U;
-        }
-    }
-    return copied;
-}
-
-void rs485_send_frame(const uint8_t *data, uint8_t length)
-{
-    uint8_t index;
-    if ((data == 0) || (length == 0U)) return;
-
-    rs485_set_transmit_mode();
-    UCSRA = (1U << TXC); /* Clear transmit-complete flag. */
-
-    for (index = 0U; index < length; index++)
-    {
-        while ((UCSRA & (1U << UDRE)) == 0U) { }
-        UDR = data[index];
-    }
-
-    while ((UCSRA & (1U << TXC)) == 0U) { }
-    rs485_set_receive_mode();
+    g_last_rx_ms = system_tick_ms();
 }

@@ -1,23 +1,9 @@
-# AEGIS X
+# AEGIS X — Distributed Industrial Monitoring & Control Platform
 
-Intelligent Distributed Industrial Monitoring, Control & Predictive Maintenance Platform.
+Two-node ATmega32A motor monitoring and control system communicating with a PC master over RS-485 (Modbus RTU).
 
-## Repository layout
+- **Node 01 (`0x01`):** ETA32 development board, onboard MAX487, L298 driver
+- **Node 02 (`0x02`):** Standalone ATmega32A-PU, external MAX485, L298N driver
+- **Per-Node Instrumentation:** GA25-370 12V 280 RPM encoder motor, LM35, ACS712 (5A), GY-291 ADXL345, hardwired 12V manual power cutoff switch
 
-- `firmware/AEGIS_X_Firmware/` — the single Microchip Studio / AVR-GCC firmware project for both physical nodes.
-- `hardware/` — verified hardware inventory, wiring and pin maps.
-- `simulation/proteus/` — Proteus schematic, simulation notes and test evidence.
-- `docs/` — project documentation, including firmware explanations.
-
-## Firmware rule
-
-AEGIS X uses **one maintained firmware codebase** and **two separately compiled HEX images**:
-
-- `NODE_ID=1` builds for Node 01 (ETA32 development board).
-- `NODE_ID=2` builds for Node 02 (standalone ATmega32A-PU).
-
-Do not create duplicate application source trees for the two nodes. Node-specific hardware differences belong in configuration, while common application logic and drivers remain shared.
-
-## Current status
-
-The included firmware is the Milestone 1 motor PWM baseline. It is a starting point for compilation and simulation, not proof of a successful physical test. Pin mappings and board-specific connections must be checked against the actual hardware before powering it.
+See `Docs/pinout.md` for pin mapping and `firmware/AEGIS_X_Firmware/README.md` for Microchip Studio build setup.

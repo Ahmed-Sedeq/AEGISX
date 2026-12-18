@@ -1,17 +1,23 @@
-#ifndef AEGIS_MODBUS_H
-#define AEGIS_MODBUS_H
+#ifndef MODBUS_H
+#define MODBUS_H
 
 #include <stdint.h>
-#include "telemetry.h"
 
-#define AEGIS_FAULT_OVERTEMP   (1U << 0)
-#define AEGIS_FAULT_OVERCURRENT (1U << 1)
-#define AEGIS_FAULT_VIBRATION  (1U << 2)
-#define AEGIS_STATUS_MOTOR_RUNNING (1U << 3)
+typedef struct {
+    /* Holding Registers (PC read/write) */
+    uint16_t motor_cmd;     /* Reg 0: 0=Stop, 1=Fwd, 2=Rev */
+    uint16_t motor_speed;   /* Reg 1: 0..255 */
+    uint16_t fault_reset;   /* Reg 2: write 1 to clear latched faults */
+
+    /* Input Registers (PC read-only telemetry) */
+    uint16_t rpm;           /* Reg 0 */
+    uint16_t temp_c_x10;    /* Reg 1 */
+    uint16_t current_ma;    /* Reg 2 */
+    uint16_t vibration;     /* Reg 3 */
+    uint16_t fault_flags;   /* Reg 4 */
+} modbus_regs_t;
 
 void modbus_init(void);
-void modbus_poll(const telemetry_t *telemetry, uint8_t fault_flags, uint8_t motor_running);
-uint16_t modbus_get_motor_command(void);
-uint16_t modbus_get_motor_pwm(void);
+void modbus_poll(modbus_regs_t *regs);
 
-#endif
+#endif /* MODBUS_H */

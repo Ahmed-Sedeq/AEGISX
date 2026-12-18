@@ -1,128 +1,103 @@
 #include "project_config.h"
 #include "adxl345.h"
-#include "twi.h"
-#include <stdint.h>
+#include "i2c.h"
 
-#define ADXL345_REG_DEVID       0x00U
-#define ADXL345_REG_BW_RATE     0x2CU
-#define ADXL345_REG_POWER_CTL   0x2DU
-#define ADXL345_REG_DATA_FORMAT 0x31U
-#define ADXL345_REG_DATAX0      0x32U
-#define ADXL345_DEVICE_ID       0xE5U
-#define ADXL345_ONE_G_COUNTS    256U
+#define ADXL_REG_DEVID       0x00U
+#define ADXL_REG_POWER_CTL   0x2DU
+#define ADXL_REG_DATA_FORMAT 0x31U
+#define ADXL_REG_DATAX0      0x32U
+#define ADXL_DEVID_EXPECTED  0xE5U
 
-static uint8_t adxl_available = 0U;
+static uint8_t g_ready = 0U;
+static int16_t g_prev_x = 0;
+static int16_t g_prev_y = 0;
+static int16_t g_prev_z = 0;
 
-static uint8_t adxl_write_register(uint8_t reg, uint8_t value)
+static uint8_t adxl_write_reg(uint8_t reg, uint8_t val)
 {
-    uint8_t ok = twi_start((uint8_t)(ADXL345_I2C_ADDRESS << 1));
-    if (ok) ok = twi_write(reg);
-    if (ok) ok = twi_write(value);
-    twi_stop();
+    uint8_t ok = i2c_start((uint8_t)(ADXL345_I2C_ADDR << 1)) &&
+                 i2c_write(reg) &&
+                 i2c_write(val);
+    i2c_stop();
     return ok;
 }
 
-static uint8_t adxl_read_register(uint8_t reg, uint8_t *value)
+static uint8_t adxl_read_bytes(uint8_t start_reg, uint8_t *buf, uint8_t len)
 {
-    uint8_t ok = twi_start((uint8_t)(ADXL345_I2C_ADDRESS << 1));
-    if (ok) ok = twi_write(reg);
-    if (ok) ok = twi_start((uint8_t)((ADXL345_I2C_ADDRESS << 1) | 1U));
-    if (ok) ok = twi_read_nack(value);
-    twi_stop();
-    return ok;
-}
-
-static uint8_t adxl_read_axes(int16_t *x, int16_t *y, int16_t *z)
-{
-    uint8_t raw[6];
-    uint8_t index;
-    uint8_t ok = twi_start((uint8_t)(ADXL345_I2C_ADDRESS << 1));
-    if (ok) ok = twi_write(ADXL345_REG_DATAX0);
-    if (ok) ok = twi_start((uint8_t)((ADXL345_I2C_ADDRESS << 1) | 1U));
-    for (index = 0U; ok && (index < 5U); index++)
-    {
-        ok = twi_read_ack(&raw[index]);
+    if (!i2c_start((uint8_t)(ADXL345_I2C_ADDR << 1)) || !i2c_write(start_reg)) {
+        i2c_stop();
+        return 0U;
     }
-    if (ok) ok = twi_read_nack(&raw[5]);
-    twi_stop();
 
-    if (!ok) return 0U;
-    *x = (int16_t)((uint16_t)raw[1] << 8 | raw[0]);
-    *y = (int16_t)((uint16_t)raw[3] << 8 | raw[2]);
-    *z = (int16_t)((uint16_t)raw[5] << 8 | raw[4]);
+    if (!i2c_start((uint8_t)((ADXL345_I2C_ADDR << 1) | 0x01U))) {
+        i2c_stop();
+        return 0U;
+    }
+
+    for (uint8_t i = 0; i < len; i++) {
+        uint8_t ok = (i + 1U < len) ? i2c_read_ack(&buf[i]) : i2c_read_nack(&buf[i]);
+        if (!ok) {
+            i2c_stop();
+            return 0U;
+        }
+    }
+
+    i2c_stop();
     return 1U;
 }
 
-static uint32_t integer_sqrt(uint32_t value)
+static uint16_t abs_diff(int16_t a, int16_t b)
 {
-    uint32_t result = 0UL;
-    uint32_t bit = 1UL << 30;
-    while (bit > value) bit >>= 2;
-    while (bit != 0UL)
-    {
-        if (value >= result + bit)
-        {
-            value -= result + bit;
-            result = (result >> 1) + bit;
-        }
-        else
-        {
-            result >>= 1;
-        }
-        bit >>= 2;
-    }
-    return result;
+    int32_t d = (int32_t)a - (int32_t)b;
+    return (uint16_t)((d < 0) ? -d : d);
 }
 
 uint8_t adxl345_init(void)
 {
-    uint8_t id = 0U;
-    twi_init();
-    adxl_available = 0U;
-
-    if (!adxl_read_register(ADXL345_REG_DEVID, &id) || (id != ADXL345_DEVICE_ID))
-    {
+    uint8_t devid = 0U;
+    if (!adxl_read_bytes(ADXL_REG_DEVID, &devid, 1U) || (devid != ADXL_DEVID_EXPECTED)) {
+        g_ready = 0U;
         return 0U;
     }
 
-    /* 100 Hz output rate, full-resolution +/-2 g, measurement mode. */
-    if (!adxl_write_register(ADXL345_REG_BW_RATE, 0x0AU)) return 0U;
-    if (!adxl_write_register(ADXL345_REG_DATA_FORMAT, 0x08U)) return 0U;
-    if (!adxl_write_register(ADXL345_REG_POWER_CTL, 0x08U)) return 0U;
-
-    adxl_available = 1U;
-    return 1U;
-}
-
-uint8_t adxl345_is_available(void)
-{
-    return adxl_available;
-}
-
-uint8_t adxl345_read_vibration_delta(uint16_t *vibration_raw)
-{
-    int16_t x, y, z;
-    uint32_t magnitude_squared;
-    uint32_t magnitude;
-    uint32_t delta;
-
-    if ((vibration_raw == 0) || !adxl_available) return 0U;
-    if (!adxl_read_axes(&x, &y, &z))
-    {
-        adxl_available = 0U;
-        *vibration_raw = 0U;
+    /* Full resolution +/-2g, measurement mode */
+    if (!adxl_write_reg(ADXL_REG_DATA_FORMAT, 0x08U) ||
+        !adxl_write_reg(ADXL_REG_POWER_CTL, 0x08U)) {
+        g_ready = 0U;
         return 0U;
     }
 
-    magnitude_squared = (uint32_t)((int32_t)x * (int32_t)x) +
-                        (uint32_t)((int32_t)y * (int32_t)y) +
-                        (uint32_t)((int32_t)z * (int32_t)z);
-    magnitude = integer_sqrt(magnitude_squared);
-    delta = (magnitude >= ADXL345_ONE_G_COUNTS) ?
-            (magnitude - ADXL345_ONE_G_COUNTS) :
-            (ADXL345_ONE_G_COUNTS - magnitude);
-
-    if (delta > 65535UL) delta = 65535UL;
-    *vibration_raw = (uint16_t)delta;
+    g_ready = 1U;
     return 1U;
+}
+
+uint8_t adxl345_is_ready(void)
+{
+    return g_ready;
+}
+
+uint16_t adxl345_read_vibration(void)
+{
+    if (!g_ready) {
+        return 0U;
+    }
+
+    uint8_t raw[6];
+    if (!adxl_read_bytes(ADXL_REG_DATAX0, raw, 6U)) {
+        return 0U;
+    }
+
+    int16_t x = (int16_t)((uint16_t)raw[0] | ((uint16_t)raw[1] << 8));
+    int16_t y = (int16_t)((uint16_t)raw[2] | ((uint16_t)raw[3] << 8));
+    int16_t z = (int16_t)((uint16_t)raw[4] | ((uint16_t)raw[5] << 8));
+
+    uint32_t delta = (uint32_t)abs_diff(x, g_prev_x) +
+                     (uint32_t)abs_diff(y, g_prev_y) +
+                     (uint32_t)abs_diff(z, g_prev_z);
+
+    g_prev_x = x;
+    g_prev_y = y;
+    g_prev_z = z;
+
+    return (delta > 65535UL) ? 65535U : (uint16_t)delta;
 }

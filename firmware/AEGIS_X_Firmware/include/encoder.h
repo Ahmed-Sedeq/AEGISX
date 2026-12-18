@@ -1,10 +1,11 @@
-#ifndef AEGIS_ENCODER_H
-#define AEGIS_ENCODER_H
+#ifndef ENCODER_H
+#define ENCODER_H
 
 #include <stdint.h>
 
 void encoder_init(void);
-void encoder_update_rpm(void);
-int16_t encoder_get_signed_rpm(void);
+void encoder_update(uint32_t now_ms);
+uint16_t encoder_get_rpm(void);
+int8_t encoder_get_direction(void);
 
-#endif
+#endif /* ENCODER_H */
